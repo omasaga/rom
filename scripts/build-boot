@@ -20,20 +20,21 @@ mkdir -p "$OUT"
 cd "$KERNEL"
 mk() { make ARCH=arm64 LLVM=1 O="$OUT" "$@"; }
 mk -s defconfig
+fragments=("${FRAGMENTS[@]/#/$KERNEL/}" "$SRC/device/$DEVICE/kernel.config")
 scripts/kconfig/merge_config.sh -m -O "$OUT" "$OUT/.config" \
-  "$SRC/kernel/configs/omamobile.config" "$SRC/device/ingot/kernel.config" >/dev/null
+  "$SRC/kernel/configs/omamobile.config" "${fragments[@]}" >/dev/null
 # No debug information: it changes no code, and the build needs far less disk
-scripts/config --file "$OUT/.config" --set-str LOCALVERSION -ingot --enable LOCALVERSION_AUTO \
+scripts/config --file "$OUT/.config" --set-str LOCALVERSION "-$DEVICE" --enable LOCALVERSION_AUTO \
   --disable DEBUG_INFO_BTF --disable DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT --enable DEBUG_INFO_NONE
 mk -s olddefconfig
 # An option the kernel doesn't have, or that lost a dependency, is dropped
-# without a word: the Saga's own must be there
+# without a word: the device's own must be there
 while IFS= read -r line; do
   grep -qxF "$line" "$OUT/.config" || die "not in the kernel configuration: $line"
-done < <(grep '^CONFIG_' "$SRC/device/ingot/kernel.config")
+done < <(grep -h '^CONFIG_' "${fragments[@]}")
 
 say "Kernel"
-mk -j"$JOBS" Image.gz modules qcom/sm8475-osom-ingot.dtb
+mk -j"$JOBS" Image.gz modules "$DTB"
 release=$(cat "$OUT/include/config/kernel.release")
 
 say "Modules for $release"
@@ -49,16 +50,18 @@ say "Initramfs, with no SSH key in it"
 # Saga's INITRAMFS_USB_RECOVERY=no: give it a home with an empty key file
 home=$WORK/no-keys
 rm -rf "$home"; mkdir -p "$home/.ssh"; : > "$home/.ssh/none.pub"
-HOME=$home OMAMOBILE_TOOLCHAIN=$TOOLCHAIN DEVICE=ingot WORK="$WORK" \
+HOME=$home OMAMOBILE_TOOLCHAIN=$TOOLCHAIN DEVICE=$DEVICE WORK="$WORK" \
   KERNEL_DIR="$KERNEL" KERNEL_OUT="$OUT" "$SRC/bin/omamobile" initramfs
 [[ ! -s $OUT/initramfs/root/.ssh/authorized_keys ]] || die "the initramfs has an SSH key"
 ! compgen -G "$OUT/initramfs/etc/dropbear/*_host_key" >/dev/null || die "the initramfs has a host key"
 
 say "Boot chain"
 mkdir -p "$WORK/live-fdt" "$WORK/android/system/tools"
-"$OUT/scripts/dtc/dtc" -q -I dts -O dtb -o "$WORK/live-fdt/ingot-saga.dtb" "$TOP/dts/memory.dts"
+"$OUT/scripts/dtc/dtc" -q -I dts -O dtb -o "$WORK/live-fdt/$DEVICE-rom.dtb" "$TOP/dts/$MEMORY"
 ln -sfn "$TOOLCHAIN/mkbootimg" "$WORK/android/system/tools/mkbootimg"
-BUILD=$WORK SERIAL=saga SRC_DIR=$WORK/android CLANG=$clang JOBS=$JOBS "$SRC/device/ingot/pack-chain"
+# The Saga's pack-chain takes the memory map as SERIAL, the OnePlus 13's as LIVE_DTB
+BUILD=$WORK SERIAL=rom LIVE_DTB=$WORK/live-fdt/$DEVICE-rom.dtb SRC_DIR=$WORK/android CLANG=$clang JOBS=$JOBS \
+  "$SRC/device/$DEVICE/pack-chain"
 
 rm -rf "$WORK/boot"; mkdir -p "$WORK/boot"
 cp "$OUT/chain/images/boot-chain.img" "$modules" "$WORK/boot/"

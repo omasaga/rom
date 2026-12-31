@@ -4,12 +4,17 @@ name: ROM
 on:
   workflow_dispatch:
     inputs:
+      device:
+        description: "The phone: ingot (Solana Saga) or dodge (OnePlus 13)"
+        type: choice
+        options: [ingot, dodge]
+        default: ingot
       omamobile_ref:
-        description: "omamobile branch, tag or commit"
-        default: ingot
+        description: "omamobile branch, tag or commit (default: the phone's branch)"
+        default: ""
       kernel_ref:
-        description: "linux-omamobile branch, tag or commit"
-        default: ingot
+        description: "linux-omamobile branch, tag or commit (default: the phone's branch)"
+        default: ""
       release:
         description: "Also make a draft release"
         type: boolean
@@ -19,11 +24,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: rom-${{ github.ref }}
+  group: rom-${{ inputs.device }}-${{ github.ref }}
 
 env:
-  OMAMOBILE_REF: ${{ inputs.omamobile_ref }}
-  KERNEL_REF: ${{ inputs.kernel_ref }}
+  DEVICE: ${{ inputs.device }}
+  OMAMOBILE_REF: ${{ inputs.omamobile_ref || inputs.device }}
+  KERNEL_REF: ${{ inputs.kernel_ref || inputs.device }}
 
 jobs:
   boot:
@@ -47,7 +53,7 @@ jobs:
         id: built
         with:
           path: work/boot
-          key: boot-${{ steps.refs.outputs.OMAMOBILE_REF }}-${{ steps.refs.outputs.KERNEL_REF }}-${{ hashFiles('scripts/build-boot', 'scripts/common.sh', 'dts/memory.dts') }}
+          key: boot-${{ inputs.device }}-${{ steps.refs.outputs.OMAMOBILE_REF }}-${{ steps.refs.outputs.KERNEL_REF }}-${{ hashFiles('scripts/build-boot', 'scripts/common.sh', 'dts/*.dts') }}
       - name: Free disk space
         if: steps.built.outputs.cache-hit != 'true'
         run: |
@@ -96,15 +102,15 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: work/built-packages
-          key: packages-${{ github.run_id }}
-          restore-keys: packages-
+          key: packages-${{ inputs.device }}-${{ github.run_id }}
+          restore-keys: packages-${{ inputs.device }}-
       - name: Build
         run: FREE_PUBLISHED=1 scripts/build-rootfs
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && hashFiles('work/built-packages/*') != ''
         with:
           path: work/built-packages
-          key: packages-${{ github.run_id }}-${{ github.run_attempt }}
+          key: packages-${{ inputs.device }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rom
@@ -133,6 +139,6 @@ jobs:
           cd rom
           # A release file may hold at most 2 GiB
           for f in *.img.zst; do split -b 1900M -d -a 1 "$f" "$f.part" && rm "$f"; done
-          gh release create "ingot-$(date -u +%Y.%m.%d)-${{ github.run_number }}" --draft --prerelease \
-            --target "$GITHUB_SHA" --title "Solana Saga $(date -u +%Y.%m.%d)" \
+          gh release create "${{ inputs.device }}-$(date -u +%Y.%m.%d)-${{ github.run_number }}" --draft --prerelease \
+            --target "$GITHUB_SHA" --title "${{ inputs.device == 'dodge' && 'OnePlus 13' || 'Solana Saga' }} $(date -u +%Y.%m.%d)" \
             --notes "Join the parts first: cat *.img.zst.part* > rootfs.img.zst, named as in SHA256SUMS. Read the README before installing." *

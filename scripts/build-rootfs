@@ -1,12 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# The packages the Saga needs changed or rebuilt, and the root image, from build-boot's
+# The packages the phone needs changed or rebuilt, and the root image, from build-boot's
 # $WORK/boot. On aarch64 it runs natively; on x86_64 it needs qemu-user and
 # takes hours. Needs Docker. Results in $WORK/rom.
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 BUILT=${BUILT:-$WORK/built-packages}
-# Hyprland for hyprgraphics 0.9 (omamobile/omamobile#1739); the rest for the Saga
-packages=(hyprland mesa libcamera hexagonrpc qrtr rmtfs tqftpserv modemmanager omamobile-device-ingot)
 
 # The same commit as the boot image's, whatever the branch did since
 ref=$(sed -n 's/^omamobile source: .* //p' "$WORK/boot/SOURCES")
@@ -15,14 +13,14 @@ get_source "$OMAMOBILE_REPO" "$ref" "$SRC"
 cd "$SRC"
 
 # A key for this build alone: nothing outside the image trusts it
-[[ -d keys/ingot ]] || tools/local-key-init ingot
+[[ -d "keys/$DEVICE" ]] || tools/local-key-init "$DEVICE"
 say "Omamobile's published packages"
 tools/fetch-published "$WORK/published"
-tools/build-packages --local ingot --import "$WORK/published"
+tools/build-packages --local "$DEVICE" --import "$WORK/published"
 
 # Packages an earlier run built. build-packages skips those whose version is
 # current and signs whatever has no signature
-repo=out/ingot/repo/aarch64
+repo=out/$DEVICE/repo/aarch64
 pkgname() { bsdtar -xOf "$1" .PKGINFO | sed -n 's/^pkgname = //p'; }
 declare -A have=()
 for f in "$repo"/*.pkg.tar.*; do [[ $f == *.sig ]] || have[$(pkgname "$f")]=$f; done
@@ -32,9 +30,13 @@ for f in "$BUILT"/*.pkg.tar.zst; do
   [[ -z $old ]] || rm -f -- "$old" "$old.sig"
   cp "$f" "$repo/"
 done
+for name in "${PUBLISHED_OUT[@]}"; do
+  old=${have[$name]:-}
+  [[ -z $old ]] || rm -f -- "$old" "$old.sig"
+done
 
 say "The packages built here"
-tools/build-packages --local ingot --check-in-container "${packages[@]/#/packages/}"
+tools/build-packages --local "$DEVICE" --check-in-container "${PACKAGES[@]/#/packages/}"
 mkdir -p "$BUILT"; rm -f "$BUILT"/*
 for f in "$repo"/*.pkg.tar.zst; do
   # What no Omamobile key signed was built here
@@ -47,10 +49,12 @@ mkdir -p "$OUT/include/config"
 cp "$WORK/boot/kernel.release" "$OUT/include/config/"
 cp "$WORK/boot/modules-$release.tar.zst" "$OUT/"
 [[ -z ${FREE_PUBLISHED:-} ]] || rm -rf "$WORK/published"
-DEVICE=ingot KERNEL_OUT=$OUT tools/build-rootfs --local ingot
+missing=()
+((${#PUBLISHED_OUT[@]} == 0)) || missing=(--allow-missing "${PUBLISHED_OUT[*]}")
+DEVICE=$DEVICE KERNEL_OUT=$OUT tools/build-rootfs --local "$DEVICE" "${missing[@]}"
 
 rm -rf "$WORK/rom"; mkdir -p "$WORK/rom"
-mv out/ingot/omamobile-rootfs-ingot-* "$WORK/rom/"
+mv "out/$DEVICE/omamobile-rootfs-$DEVICE-"* "$WORK/rom/"
 cp "$WORK/boot/boot-chain.img" "$WORK/boot/SOURCES" "$WORK/boot/kernel.config" "$WORK/rom/"
 cd "$WORK/rom"
 rm -f ./*.img.zst.sha256
