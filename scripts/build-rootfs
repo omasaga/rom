@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# The packages the Saga changes and the root image, from build-boot's
+# The packages the Saga needs changed or rebuilt, and the root image, from build-boot's
 # $WORK/boot. On aarch64 it runs natively; on x86_64 it needs qemu-user and
 # takes hours. Needs Docker. Results in $WORK/rom.
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 BUILT=${BUILT:-$WORK/built-packages}
-packages=(mesa libcamera hexagonrpc qrtr rmtfs tqftpserv omamobile-device-ingot)
+# Hyprland for hyprgraphics 0.9 (omamobile/omamobile#1739); the rest for the Saga
+packages=(hyprland mesa libcamera hexagonrpc qrtr rmtfs tqftpserv omamobile-device-ingot)
 
 # The same commit as the boot image's, whatever the branch did since
 ref=$(sed -n 's/^omamobile source: .* //p' "$WORK/boot/SOURCES")
@@ -32,7 +33,7 @@ for f in "$BUILT"/*.pkg.tar.zst; do
   cp "$f" "$repo/"
 done
 
-say "The Saga's packages"
+say "The packages built here"
 tools/build-packages --local ingot --check-in-container "${packages[@]/#/packages/}"
 mkdir -p "$BUILT"; rm -f "$BUILT"/*
 for f in "$repo"/*.pkg.tar.zst; do

@@ -32,19 +32,39 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Commits to build
+        id: refs
+        run: |
+          # A branch or tag as the commit it is at now; a commit as it is
+          commit() { local c; c=$(git ls-remote "$1" "$2" | cut -f1 | sed -n 1p); echo "${c:-$2}"; }
+          {
+            echo "OMAMOBILE_REF=$(commit https://github.com/injinj/omamobile "$OMAMOBILE_REF")"
+            echo "KERNEL_REF=$(commit https://github.com/injinj/linux-omamobile "$KERNEL_REF")"
+          } | tee -a "$GITHUB_ENV" "$GITHUB_OUTPUT"
+      # The same commits and script give the same boot image: a run that
+      # failed later, or that changes only the root image, reuses it
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: work/boot
+          key: boot-${{ steps.refs.outputs.OMAMOBILE_REF }}-${{ steps.refs.outputs.KERNEL_REF }}-${{ hashFiles('scripts/build-boot', 'scripts/common.sh', 'dts/memory.dts') }}
       - name: Free disk space
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
       - name: Build tools
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy bc bison flex cpio lz4 zstd libssl-dev libelf-dev device-tree-compiler binutils python3
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/omamobile/toolchain
           key: toolchain-r596125
       - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
         run: scripts/build-boot
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

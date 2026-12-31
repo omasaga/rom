@@ -14,7 +14,9 @@ Installing it erases the phone, and there is no installer for it yet.**
 - [injinj/linux-omamobile, branch `ingot`](https://github.com/injinj/linux-omamobile/tree/ingot):
   the kernel, with the Saga's device tree and drivers.
 - Omamobile's published packages. Mesa, libcamera, hexagonrpc, qrtr, rmtfs,
-  tqftpserv and the device package are built here, with the Saga's changes.
+  tqftpserv and the device package are built here, with the Saga's changes,
+  and Hyprland, whose published build needs a library that Arch Linux ARM has
+  since replaced ([#1739](https://github.com/omamobile/omamobile/issues/1739)).
 
 ## Running it
 
