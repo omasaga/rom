@@ -16,7 +16,9 @@ Installing it erases the phone, and there is no installer for it yet.**
 - Omamobile's published packages. Mesa, libcamera, hexagonrpc, qrtr, rmtfs,
   tqftpserv and the device package are built here, with the Saga's changes,
   and Hyprland, whose published build needs a library that Arch Linux ARM has
-  since replaced ([#1739](https://github.com/omamobile/omamobile/issues/1739)).
+  since replaced ([#1739](https://github.com/omamobile/omamobile/issues/1739)),
+  and ModemManager, with johannSo's fixes for mobile data
+  ([#931](https://github.com/omamobile/omamobile/pull/931)).
 
 ## Running it
 
