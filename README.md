@@ -17,7 +17,7 @@ Installing it erases the phone, and there is no installer for it yet.**
   tqftpserv and the device package are built here, with the Saga's changes,
   and Hyprland, whose published build needs a library that Arch Linux ARM has
   since replaced ([#1739](https://github.com/omamobile/omamobile/issues/1739)),
-  and ModemManager, with johannSo's fixes for mobile data
+  and johannSo's ModemManager package, with upstream fixes for mobile data
   ([#931](https://github.com/omamobile/omamobile/pull/931)).
 
 ## Running it
