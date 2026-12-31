@@ -16,12 +16,19 @@ cd "$SRC"
 [[ -d "keys/$DEVICE" ]] || tools/local-key-init "$DEVICE"
 say "Omamobile's published packages"
 tools/fetch-published "$WORK/published"
+repo=out/$DEVICE/repo/aarch64
+pkgname() { bsdtar -xOf "$1" .PKGINFO | sed -n 's/^pkgname = //p'; }
+# Before the import, which writes the index
+for name in "${PUBLISHED_OUT[@]}"; do
+  for f in {"$WORK/published","$repo"}/"$name"-[0-9]*.pkg.tar.*; do
+    [[ -e $f && $f != *.sig && $(pkgname "$f") == "$name" ]] || continue
+    rm -f -- "$f" "$f.sig"
+  done
+done
 tools/build-packages --local "$DEVICE" --import "$WORK/published"
 
 # Packages an earlier run built. build-packages skips those whose version is
 # current and signs whatever has no signature
-repo=out/$DEVICE/repo/aarch64
-pkgname() { bsdtar -xOf "$1" .PKGINFO | sed -n 's/^pkgname = //p'; }
 declare -A have=()
 for f in "$repo"/*.pkg.tar.*; do [[ $f == *.sig ]] || have[$(pkgname "$f")]=$f; done
 for f in "$BUILT"/*.pkg.tar.zst; do
@@ -29,10 +36,6 @@ for f in "$BUILT"/*.pkg.tar.zst; do
   name=$(pkgname "$f"); old=${have[$name]:-}
   [[ -z $old ]] || rm -f -- "$old" "$old.sig"
   cp "$f" "$repo/"
-done
-for name in "${PUBLISHED_OUT[@]}"; do
-  old=${have[$name]:-}
-  [[ -z $old ]] || rm -f -- "$old" "$old.sig"
 done
 
 say "The packages built here"
