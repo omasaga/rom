@@ -1,0 +1,74 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The kernel, its modules, the initramfs and boot-chain.img, on x86_64 (the
+# pinned Android clang runs nowhere else). Results in $WORK/boot.
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+[[ $(uname -m) == x86_64 ]] || die "the pinned clang needs an x86_64 machine"
+JOBS=${JOBS:-$(nproc)}
+
+get_source "$OMAMOBILE_REPO" "$OMAMOBILE_REF" "$SRC"
+get_source "$KERNEL_REPO" "$KERNEL_REF" "$KERNEL"
+OMAMOBILE_TOOLCHAIN=$TOOLCHAIN "$SRC/tools/fetch-toolchain"
+clang=$(echo "$TOOLCHAIN"/clang-r*/bin)
+[[ -x $clang/clang ]] || die "no clang in $TOOLCHAIN"
+export PATH=$clang:$PATH KBUILD_BUILD_USER=omasaga KBUILD_BUILD_HOST=github
+KBUILD_BUILD_TIMESTAMP=$(git -C "$KERNEL" log -1 --format=%cD)
+export KBUILD_BUILD_TIMESTAMP
+
+say "Kernel configuration"
+mkdir -p "$OUT"
+cd "$KERNEL"
+mk() { make ARCH=arm64 LLVM=1 O="$OUT" "$@"; }
+mk -s defconfig
+scripts/kconfig/merge_config.sh -m -O "$OUT" "$OUT/.config" \
+  "$SRC/kernel/configs/omamobile.config" "$SRC/device/ingot/kernel.config" >/dev/null
+# No debug information: it changes no code, and the build needs far less disk
+scripts/config --file "$OUT/.config" --set-str LOCALVERSION -ingot --enable LOCALVERSION_AUTO \
+  --disable DEBUG_INFO_BTF --disable DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT --enable DEBUG_INFO_NONE
+mk -s olddefconfig
+# An option the kernel doesn't have, or that lost a dependency, is dropped
+# without a word: the Saga's own must be there
+while IFS= read -r line; do
+  grep -qxF "$line" "$OUT/.config" || die "not in the kernel configuration: $line"
+done < <(grep '^CONFIG_' "$SRC/device/ingot/kernel.config")
+
+say "Kernel"
+mk -j"$JOBS" Image.gz modules qcom/sm8475-osom-ingot.dtb
+release=$(cat "$OUT/include/config/kernel.release")
+
+say "Modules for $release"
+stage=$OUT/modules-staging
+rm -rf "$stage"
+mk -s INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install
+rm -f "$stage/lib/modules/$release/build" "$stage/lib/modules/$release/source"
+modules=$OUT/modules-$release.tar.zst
+tar -C "$stage/lib/modules" --owner=0 --group=0 --numeric-owner -cf - "$release" | zstd -q -19 -T0 -f -o "$modules"
+
+say "Initramfs, with no SSH key in it"
+# "omamobile initramfs" packs ~/.ssh/*.pub, and its --release refuses the
+# Saga's INITRAMFS_USB_RECOVERY=no: give it a home with an empty key file
+home=$WORK/no-keys
+rm -rf "$home"; mkdir -p "$home/.ssh"; : > "$home/.ssh/none.pub"
+HOME=$home OMAMOBILE_TOOLCHAIN=$TOOLCHAIN DEVICE=ingot WORK="$WORK" \
+  KERNEL_DIR="$KERNEL" KERNEL_OUT="$OUT" "$SRC/bin/omamobile" initramfs
+[[ ! -s $OUT/initramfs/root/.ssh/authorized_keys ]] || die "the initramfs has an SSH key"
+! compgen -G "$OUT/initramfs/etc/dropbear/*_host_key" >/dev/null || die "the initramfs has a host key"
+
+say "Boot chain"
+mkdir -p "$WORK/live-fdt" "$WORK/android/system/tools"
+"$OUT/scripts/dtc/dtc" -q -I dts -O dtb -o "$WORK/live-fdt/ingot-saga.dtb" "$TOP/dts/memory.dts"
+ln -sfn "$TOOLCHAIN/mkbootimg" "$WORK/android/system/tools/mkbootimg"
+BUILD=$WORK SERIAL=saga SRC_DIR=$WORK/android CLANG=$clang JOBS=$JOBS "$SRC/device/ingot/pack-chain"
+
+rm -rf "$WORK/boot"; mkdir -p "$WORK/boot"
+cp "$OUT/chain/images/boot-chain.img" "$modules" "$WORK/boot/"
+cp "$OUT/include/config/kernel.release" "$WORK/boot/"
+cp "$OUT/.config" "$WORK/boot/kernel.config"
+{
+  echo "kernel: $release"
+  echo "kernel source: $KERNEL_REPO $(git rev-parse HEAD)"
+  echo "omamobile source: $OMAMOBILE_REPO $(git -C "$SRC" rev-parse HEAD)"
+  echo "clang: $("$clang/clang" --version | sed -n 1p)"
+} > "$WORK/boot/SOURCES"
+cat "$WORK/boot/SOURCES"
+ls -l "$WORK/boot"

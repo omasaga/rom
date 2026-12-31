@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+/dts-v1/;
+
+/*
+ * The Solana Saga's memory map as its bootloader reports it, the same on
+ * the three phones read. pack-chain copies "reg" into the kernel's device
+ * tree, and stage 1 checks it against the phone's own at every boot.
+ */
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	memory {
+		device_type = "memory";
+		reg = <0x00 0x80000000 0x00 0x6a000000 0x00 0xf1400000 0x00 0xec00000 0x08 0x00 0x00 0x39900000 0x09 0x00 0x01 0x80000000 0x08 0x40000000 0x00 0xc0000000 0x08 0x39f00000 0x00 0x1e00000>;
+	};
+};
