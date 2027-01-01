@@ -6,7 +6,7 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 BUILT=${BUILT:-$WORK/built-packages}
 # Hyprland for hyprgraphics 0.9 (omamobile/omamobile#1739); the rest for the Saga
-packages=(hyprland mesa libcamera hexagonrpc qrtr rmtfs tqftpserv modemmanager omamobile-device-ingot)
+packages=(hyprland mesa libcamera hexagonrpc qrtr rmtfs tqftpserv modemmanager omamobile-sensors omamobile-device-ingot)
 
 # The same commit as the boot image's, whatever the branch did since
 ref=$(sed -n 's/^omamobile source: .* //p' "$WORK/boot/SOURCES")
