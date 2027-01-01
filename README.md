@@ -25,9 +25,10 @@ Installing it erases the phone, and there is no installer for it yet.**
 
 - [injinj/omamobile, branch `dodge`](https://github.com/injinj/omamobile/tree/dodge):
   Omamobile's `main` with a device package that sets up sound, rotation,
-  touch, suspend and a clean power-off when the battery is empty.
+  touch, a docked mode, suspend and a clean power-off when the battery is empty.
 - [injinj/linux-omamobile, branch `dodge`](https://github.com/injinj/linux-omamobile/tree/dodge):
-  Martin Lund's kernel for the phone, with the battery's charging sign corrected.
+  Martin Lund's kernel for the phone, with the battery's charging state
+  corrected, a monitor with sound over USB-C, and USB-C headphones.
 - Omamobile's published packages. Hyprland and the device package are built
   here. Mesa comes from Arch Linux ARM: Omamobile's 26.2.4 doesn't know this
   phone's GPU.
